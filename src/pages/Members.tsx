@@ -75,15 +75,14 @@ const Members: React.FC = () => {
 
   const handleSaveMember = async (memberData: any) => {
     try {
-      if (memberData.id) {
-        await updateMember(memberData.id, memberData);
-      } else {
-        await addMember(memberData);
-      }
+      const savedMember = selectedMember?.id
+        ? await updateMember(selectedMember.id, memberData)
+        : await addMember(memberData);
       toast.success('Membro salvo com sucesso!');
+      return savedMember;
     } catch (err) {
       console.error("Error saving member:", err);
-      toast.error("Erro ao salvar membro");
+      throw err;
     }
   };
 

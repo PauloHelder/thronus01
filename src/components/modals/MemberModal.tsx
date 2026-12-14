@@ -11,7 +11,7 @@ import { supabase } from '../../lib/supabase';
 interface MemberModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onSave: (member: Omit<Member, 'id'> | Member) => void;
+    onSave: (member: Omit<Member, 'id'> | Member) => Promise<Member | void> | Member | void;
     member?: Member;
 }
 
@@ -455,14 +455,18 @@ const MemberModal: React.FC<MemberModalProps> = ({ isOpen, onClose, onSave, memb
 
         try {
             const finalAvatar = avatarUrl || getDefaultAvatar();
-            const finalMemberId = member?.id || crypto.randomUUID();
+            const payload = member?.id
+                ? { ...formData, id: member.id, avatar: finalAvatar }
+                : { ...formData, avatar: finalAvatar };
 
             // Save member
-            await onSave({
-                ...formData,
-                id: finalMemberId,
-                avatar: finalAvatar,
-            });
+            const savedMember = await onSave(payload);
+            const finalMemberId = member?.id || (savedMember as Member | undefined)?.id;
+
+            if (!finalMemberId) {
+                onClose();
+                return;
+            }
 
             // 1. Sync Spouse Relationship (if selected)
             if (formData.spouseMemberId) {

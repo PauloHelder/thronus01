@@ -290,11 +290,13 @@ const MemberDetail: React.FC = () => {
         if (!member) return;
 
         try {
-            await updateMember(member.id, updatedData);
+            const savedMember = await updateMember(member.id, updatedData);
             await refetch(); // Garante que temos os dados mais recentes do servidor
+            toast.success('Membro atualizado com sucesso!');
+            return savedMember;
         } catch (error) {
             console.error('Erro ao atualizar membro:', error);
-            toast.error('Erro ao atualizar membro. Tente novamente.');
+            throw error;
         }
     };
 

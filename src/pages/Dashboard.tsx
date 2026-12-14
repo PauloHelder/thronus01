@@ -11,6 +11,7 @@ import { useGroups } from '../hooks/useGroups';
 import { useDepartments } from '../hooks/useDepartments';
 import { useEvents } from '../hooks/useEvents';
 import { useTeaching } from '../hooks/useTeaching';
+import { toast } from 'sonner';
 
 interface DashboardStats {
   totalMembers: number;
@@ -262,9 +263,12 @@ const Dashboard: React.FC = () => {
 
   const handleSaveMember = async (member: Omit<Member, 'id'> | Member) => {
     try {
-      await addMember(member);
+      const savedMember = await addMember(member);
+      toast.success('Membro salvo com sucesso!');
+      return savedMember;
     } catch (error) {
       console.error('Error saving member:', error);
+      throw error;
     }
   };
 

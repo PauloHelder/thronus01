@@ -118,7 +118,13 @@ export const useMembers = () => {
         // Map fields
         if (data.memberCode !== undefined) { dbData.member_code = data.memberCode; delete dbData.memberCode; }
         if (data.avatar !== undefined) { dbData.avatar_url = data.avatar; delete dbData.avatar; }
-        if (data.maritalStatus !== undefined) { dbData.marital_status = data.maritalStatus; delete dbData.maritalStatus; }
+        if (data.maritalStatus !== undefined) {
+            dbData.marital_status = (data.maritalStatus as string) === '' ? null : data.maritalStatus;
+            delete dbData.maritalStatus;
+        }
+        if (data.gender !== undefined) {
+            dbData.gender = (data.gender as string) === '' ? null : data.gender;
+        }
         if (data.birthDate !== undefined) {
             dbData.birth_date = data.birthDate === '' ? null : data.birthDate;
             delete dbData.birthDate;
@@ -129,7 +135,10 @@ export const useMembers = () => {
             dbData.baptism_date = data.baptismDate === '' ? null : data.baptismDate;
             delete dbData.baptismDate;
         }
-        if (data.groupId !== undefined) { dbData.group_id = data.groupId; delete dbData.groupId; }
+        if (data.groupId !== undefined) {
+            dbData.group_id = data.groupId === '' ? null : data.groupId;
+            delete dbData.groupId;
+        }
         if (data.biNumber !== undefined) { dbData.bi_number = data.biNumber; delete dbData.biNumber; }
         if (data.joinDate !== undefined) {
             dbData.join_date = data.joinDate === '' ? null : data.joinDate;
@@ -221,171 +230,129 @@ export const useMembers = () => {
         }
     };
 
-    const addMember = async (memberData: Omit<Member, 'id'>) => {
-        console.log('=== INÍCIO DO CADASTRO ===');
-        console.log('1. User completo:', user);
-        console.log('2. Church ID:', user?.churchId);
-
+    const addMember = async (memberData: Omit<Member, 'id'>): Promise<Member> => {
         if (!user?.churchId) {
-            console.error('ERRO: Usuário sem churchId');
-            return false;
+            throw new Error('Usuário sem igreja ativa associada.');
         }
 
-        try {
-            const dbData = transformToDB(memberData);
-            // Remove campos undefined/null para evitar erros de tipo
-            Object.keys(dbData).forEach(key => dbData[key] === undefined && delete dbData[key]);
+        const dbData = transformToDB(memberData);
+        // Remove campos undefined para evitar erros de tipo
+        Object.keys(dbData).forEach(key => dbData[key] === undefined && delete dbData[key]);
 
-            console.log('3. Dados originais (camelCase):', memberData);
-            console.log('4. Dados transformados (snake_case):', dbData);
-            console.log('5. Dados que serão enviados ao Supabase:', {
+        const { data, error: insertError } = await supabase
+            .from('members')
+            .insert({
                 ...dbData,
                 church_id: user.churchId
-            });
+            })
+            .select();
 
-            const { data, error: insertError } = await supabase
-                .from('members')
-                .insert({
-                    ...dbData,
-                    church_id: user.churchId
-                })
-                .select();
+        if (insertError) {
+            // Check for unique code collision (common when soft-deleted members exist)
+            if (insertError.message.includes('idx_members_unique_code') ||
+                insertError.message.includes('members_member_code_key')) {
 
-            console.log('6. Resposta do Supabase:');
-            console.log('   - data:', data);
-            console.log('   - error:', insertError);
-            console.log('   - data é array?', Array.isArray(data));
-            console.log('   - data.length:', data?.length);
+                // 1. Get current max Visible code to start guessing
+                const { data: maxCodeData } = await supabase
+                    .from('members')
+                    .select('member_code')
+                    .eq('church_id', user.churchId)
+                    .order('created_at', { ascending: false })
+                    .limit(1);
 
-            if (insertError) {
-                // Check for unique code collision (common when soft-deleted members exist)
-                if (insertError.message.includes('idx_members_unique_code') ||
-                    insertError.message.includes('members_member_code_key')) {
+                // Get church slug
+                const { data: church } = await supabase
+                    .from('churches')
+                    .select('slug')
+                    .eq('id', user.churchId)
+                    .single();
+                const cleanSlug = (church?.slug || '').replace(/[^a-zA-Z0-9]/g, '').padEnd(3, 'X').toUpperCase();
+                const prefix = cleanSlug.substring(0, 3);
+                const d = new Date();
+                const year = d.getUTCFullYear();
+                const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+                const day = String(d.getUTCDate()).padStart(2, '0');
+                const datePart = `${year}${month}${day}`;
 
-                    console.log('⚠️ Colisão de código detectada. Tentando resolver automaticamente...');
-
-                    // 1. Get current max Visible code to start guessing
-                    const { data: maxCodeData } = await supabase
-                        .from('members')
-                        .select('member_code')
-                        .eq('church_id', user.churchId)
-                        .order('created_at', { ascending: false })
-                        .limit(1);
-
-                    // Get church slug
-                    const { data: church } = await supabase
-                        .from('churches')
-                        .select('slug')
-                        .eq('id', user.churchId)
-                        .single();
-                    const cleanSlug = (church?.slug || '').replace(/[^a-zA-Z0-9]/g, '').padEnd(3, 'X').toUpperCase();
-                    const prefix = cleanSlug.substring(0, 3);
-                    const d = new Date();
-                    const year = d.getUTCFullYear();
-                    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
-                    const day = String(d.getUTCDate()).padStart(2, '0');
-                    const datePart = `${year}${month}${day}`;
-
-                    let nextNum = 1;
-                    if (maxCodeData && maxCodeData.length > 0 && maxCodeData[0].member_code) {
-                        const lastCode = maxCodeData[0].member_code;
-                        const match = lastCode.match(/\d+$/);
-                        if (match) {
-                            nextNum = parseInt(match[0], 10) + 1;
-                        }
+                let nextNum = 1;
+                if (maxCodeData && maxCodeData.length > 0 && maxCodeData[0].member_code) {
+                    const lastCode = maxCodeData[0].member_code;
+                    const match = lastCode.match(/\d+$/);
+                    if (match) {
+                        nextNum = parseInt(match[0], 10) + 1;
                     }
-
-                    // 2. Retry loop (try next 10 numbers)
-                    for (let i = 0; i < 10; i++) {
-                        const tryCode = `${prefix}${datePart}${String(nextNum + i).padStart(3, '0')}`;
-                        console.log(`   Tentativa ${i + 1}: Usando código manual ${tryCode}`);
-
-                        const retryData = { ...dbData, member_code: tryCode, church_id: user.churchId };
-
-                        const { data: retryResult, error: retryError } = await supabase
-                            .from('members')
-                            .insert(retryData)
-                            .select();
-
-                        if (!retryError && retryResult && retryResult.length > 0) {
-                            console.log('✅ SUCESSO na recuperação automática:', retryResult[0]);
-                            const newMember = transformFromDB(retryResult[0]);
-                            updateCache([...cachedMembers, newMember]);
-                            return true;
-                        }
-
-                        // If error is NOT about unique code, abort
-                        if (retryError && !retryError.message.includes('idx_members_unique_code') &&
-                            !retryError.message.includes('members_member_code_key')) {
-                            throw retryError;
-                        }
-                        // If it IS unique code error, loop continues to next number
-                    }
-                    // If we get here, we failed 10 times
-                    throw new Error("Não foi possível gerar um código único para o membro. Contate o suporte.");
                 }
 
-                console.error('ERRO DO SUPABASE:', insertError);
-                throw insertError;
+                // 2. Retry loop (try next 10 numbers)
+                for (let i = 0; i < 10; i++) {
+                    const tryCode = `${prefix}${datePart}${String(nextNum + i).padStart(3, '0')}`;
+                    const retryData = { ...dbData, member_code: tryCode, church_id: user.churchId };
+
+                    const { data: retryResult, error: retryError } = await supabase
+                        .from('members')
+                        .insert(retryData)
+                        .select();
+
+                    if (!retryError && retryResult && retryResult.length > 0) {
+                        const newMember = transformFromDB(retryResult[0]);
+                        const nextList = [...cachedMembers, newMember].sort((a, b) =>
+                            (a.name || '').localeCompare(b.name || '')
+                        );
+                        updateCache(nextList);
+                        return newMember;
+                    }
+
+                    // If error is NOT about unique code, abort
+                    if (retryError && !retryError.message.includes('idx_members_unique_code') &&
+                        !retryError.message.includes('members_member_code_key')) {
+                        throw retryError;
+                    }
+                }
+                throw new Error('Não foi possível gerar um código único para o membro. Contate o suporte.');
             }
 
-            if (data && data.length > 0) {
-                console.log('✅ SUCESSO: Membro retornado pelo Supabase:', data[0]);
-                const newMember = transformFromDB(data[0]);
-                console.log('✅ Membro transformado para camelCase:', newMember);
-                updateCache([...cachedMembers, newMember]);
-            } else {
-                console.warn('⚠️ AVISO: Inserção bem-sucedida, mas sem dados retornados.');
-                console.warn('   Isso pode indicar um problema com .select() ou RLS no retorno.');
-                console.log('   Recarregando lista completa...');
-                await fetchMembers();
-            }
-
-            console.log('=== FIM DO CADASTRO (SUCESSO) ===');
-            return true;
-        } catch (err) {
-            console.error('=== FIM DO CADASTRO (ERRO) ===');
-            console.error('Erro capturado:', err);
-            console.error('Tipo do erro:', typeof err);
-            console.error('Erro completo:', JSON.stringify(err, null, 2));
-            setError('Erro ao adicionar membro: ' + (err as any).message);
-            return false;
+            throw insertError;
         }
+
+        if (data && data.length > 0) {
+            const newMember = transformFromDB(data[0]);
+            const nextList = [...cachedMembers, newMember].sort((a, b) =>
+                (a.name || '').localeCompare(b.name || '')
+            );
+            updateCache(nextList);
+            return newMember;
+        }
+
+        await fetchMembers();
+        throw new Error('Membro inserido sem retorno de dados. Recarregue a lista para confirmar.');
     };
 
-    const updateMember = async (id: string, memberData: Partial<Member>) => {
-        try {
-            const dbData = transformToDB(memberData);
-            // Remove campos undefined para evitar sobrescrever com null se não for intencional
-            Object.keys(dbData).forEach(key => dbData[key] === undefined && delete dbData[key]);
-
-            const { data, error: updateError } = await supabase
-                .from('members')
-                .update(dbData)
-                .eq('id', id)
-                .eq('church_id', user?.churchId)
-                .select();
-
-            if (updateError) throw updateError;
-
-            if (data && data.length > 0) {
-                const updatedMember = transformFromDB(data[0]);
-                updateCache(cachedMembers.map(m => m.id === id ? updatedMember : m));
-            } else {
-                // Sucesso na atualização, mas sem retorno de dados.
-                console.log('Membro atualizado. Sincronizando dados...');
-                // Atualiza otimisticamente enquanto recarrega
-                updateCache(cachedMembers.map(m => m.id === id ? { ...m, ...memberData } : m));
-                await fetchMembers();
-            }
-
-            return true;
-        } catch (err) {
-            console.error('Error updating member:', JSON.stringify(err, null, 2));
-            const msg = (err as any)?.message || 'Erro desconhecido';
-            setError(`Erro ao atualizar membro: ${msg}`);
-            return false;
+    const updateMember = async (id: string, memberData: Partial<Member>): Promise<Member> => {
+        if (!user?.churchId) {
+            throw new Error('Usuário sem igreja ativa associada.');
         }
+
+        const dbData = transformToDB(memberData);
+        delete dbData.id;
+        // Remove campos undefined para evitar sobrescrever com null se não for intencional
+        Object.keys(dbData).forEach(key => dbData[key] === undefined && delete dbData[key]);
+
+        const { data, error: updateError } = await supabase
+            .from('members')
+            .update(dbData)
+            .eq('id', id)
+            .eq('church_id', user.churchId)
+            .select();
+
+        if (updateError) throw updateError;
+
+        if (!data || data.length === 0) {
+            throw new Error('Membro não encontrado ou sem permissão para atualizar.');
+        }
+
+        const updatedMember = transformFromDB(data[0]);
+        updateCache(cachedMembers.map(m => m.id === id ? updatedMember : m));
+        return updatedMember;
     };
 
     const deleteMember = async (id: string) => {
