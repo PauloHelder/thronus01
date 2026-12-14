@@ -780,7 +780,9 @@ const ChurchProfile: React.FC = () => {
                                                                 </div>
                                                             </div>
                                                             <div className="text-right">
-                                                                <p className="text-sm font-bold text-slate-700">{service.stats_adults_men + service.stats_adults_women + service.stats_children_boys + service.stats_children_girls}</p>
+                                                                <p className="text-sm font-bold text-slate-700">
+                                                                    {(service.stats_adults_men || 0) + (service.stats_adults_women || 0) + (service.stats_teenagers_boys || 0) + (service.stats_teenagers_girls || 0) + (service.stats_children_boys || 0) + (service.stats_children_girls || 0)}
+                                                                </p>
                                                                 <p className="text-[10px] text-slate-400 font-medium">PRESENTES</p>
                                                             </div>
                                                         </div>

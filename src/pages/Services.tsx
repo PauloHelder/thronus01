@@ -111,19 +111,20 @@ const Services: React.FC = () => {
         return true;
     });
 
+    // Calcular presença total de um culto específico (sem visitantes)
+    const getServiceAttendance = (service: Service) => {
+        if (!service.statistics) return 0;
+        const adults = (service.statistics.adults?.men || 0) + (service.statistics.adults?.women || 0);
+        const teenagers = (service.statistics.teenagers?.boys || 0) + (service.statistics.teenagers?.girls || 0);
+        const children = (service.statistics.children?.boys || 0) + (service.statistics.children?.girls || 0);
+        return adults + teenagers + children;
+    };
+
     // Calcular estatísticas - SEM incluir visitantes no total
     const totalServices = filteredServices.length;
     const completedServices = filteredServices.filter(s => s.status === 'Concluído').length;
     const scheduledServices = filteredServices.filter(s => s.status === 'Agendado').length;
-    const totalAttendance = filteredServices.reduce((acc, s) => {
-        if (s.statistics) {
-            const adults = s.statistics.adults.men + s.statistics.adults.women;
-            const children = s.statistics.children.boys + s.statistics.children.girls;
-            // NÃO incluir visitantes no total
-            return acc + adults + children;
-        }
-        return acc;
-    }, 0);
+    const totalAttendance = filteredServices.reduce((acc, s) => acc + getServiceAttendance(s), 0);
 
     const totalNewConverts = filteredServices.reduce((acc, s) => {
         return acc + (s.statistics?.newConverts?.men || 0) + 
@@ -134,14 +135,6 @@ const Services: React.FC = () => {
     const formatDate = (dateStr: string) => {
         const date = new Date(dateStr + 'T00:00:00');
         return date.toLocaleDateString('pt-BR');
-    };
-
-    // Calcular presença total de um culto específico (sem visitantes)
-    const getServiceAttendance = (service: Service) => {
-        if (!service.statistics) return 0;
-        const adults = service.statistics.adults.men + service.statistics.adults.women;
-        const children = service.statistics.children.boys + service.statistics.children.girls;
-        return adults + children;
     };
 
     // Calcular visitantes de um culto

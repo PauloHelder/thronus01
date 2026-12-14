@@ -97,7 +97,6 @@ const BranchDetails: React.FC = () => {
                     if (servicesResult?.success) {
                         const allServices = servicesResult.data || [];
                         
-                        // Chart Data (Everything from month 1)
                         const chartData = allServices
                             .slice()
                             .reverse()
@@ -106,6 +105,8 @@ const BranchDetails: React.FC = () => {
                                 presenca: (
                                     (s.stats_adults_men || 0) + 
                                     (s.stats_adults_women || 0) + 
+                                    (s.stats_teenagers_boys || 0) +
+                                    (s.stats_teenagers_girls || 0) +
                                     (s.stats_children_boys || 0) + 
                                     (s.stats_children_girls || 0) +
                                     (s.stats_visitors_men || 0) +
@@ -220,6 +221,8 @@ const BranchDetails: React.FC = () => {
         (
             (lastService.stats_adults_men || 0) + 
             (lastService.stats_adults_women || 0) + 
+            (lastService.stats_teenagers_boys || 0) +
+            (lastService.stats_teenagers_girls || 0) +
             (lastService.stats_children_boys || 0) + 
             (lastService.stats_children_girls || 0) +
             (lastService.stats_visitors_men || 0) +
@@ -518,6 +521,8 @@ const BranchDetails: React.FC = () => {
                                             const attendanceCount = (
                                                 (service.stats_adults_men || 0) + 
                                                 (service.stats_adults_women || 0) + 
+                                                (service.stats_teenagers_boys || 0) +
+                                                (service.stats_teenagers_girls || 0) +
                                                 (service.stats_children_boys || 0) + 
                                                 (service.stats_children_girls || 0) +
                                                 (service.stats_visitors_men || 0) +
@@ -551,6 +556,9 @@ const BranchDetails: React.FC = () => {
                                                     <div className="mt-3 flex flex-wrap gap-4 border-t border-dashed border-gray-200 pt-3">
                                                         <div className="text-[10px] text-slate-500">
                                                             <span className="font-bold">Adultos:</span> H: {service.stats_adults_men} | M: {service.stats_adults_women}
+                                                        </div>
+                                                        <div className="text-[10px] text-slate-500">
+                                                            <span className="font-bold">Adolescentes:</span> H: {service.stats_teenagers_boys || 0} | M: {service.stats_teenagers_girls || 0}
                                                         </div>
                                                         <div className="text-[10px] text-slate-500">
                                                             <span className="font-bold">Crianças:</span> M: {service.stats_children_boys} | F: {service.stats_children_girls}
